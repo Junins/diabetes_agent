@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Multiagente - Detecção de Diabetes</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 40px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        label {
+            font-weight: bold;
+            display: block;
+            margin-top: 12px;
+        }
+        input {
+            width: 100%;
+            padding: 8px;
+            margin-top: 4px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            margin-top: 20px;
+            width: 100%;
+            padding: 10px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .result {
+            margin-top: 30px;
+            padding: 15px;
+            border-radius: 8px;
+            background-color: #eaf2f8;
+            display: none;
+        }
+        .result h3 {
+            margin-top: 0;
+        }
+        .shap-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        .shap-table th, .shap-table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        .shap-table th {
+            background-color: #d5e8f0;
+        }
+        .positive {
+            color: green;
+            font-weight: bold;
+        }
+        .negative {
+            color: red;
+            font-weight: bold;
+        }
+        .error {
+            color: red;
+            background-color: #ffe6e6;
+            padding: 10px;
+            border-radius: 5px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Sistema Multiagente para Predição de Diabetes</h1>
+    <p>Preencha os dados do paciente conforme os exames e características. O sistema utilizará <strong>agentes de IA</strong> (preditivo e explicador) para fornecer o risco e os fatores mais influentes.</p>
+
+    <form id="diagForm">
+        <label>Número de gestações:</label>
+        <input type="number" step="any" name="Pregnancies" value="2" required>
+
+        <label>Glicose:</label>
+        <input type="number" step="any" name="Glucose" value="130" required>
+
+        <label>Pressão sanguínea:</label>
+        <input type="number" step="any" name="BloodPressure" value="80" required>
+
+        <label>Espessura da pele:</label>
+        <input type="number" step="any" name="SkinThickness" value="25" required>
+
+        <label>Insulina:</label>
+        <input type="number" step="any" name="Insulin" value="80" required>
+
+        <label>IMC:</label>
+        <input type="number" step="any" name="BMI" value="32.5" required>
+
+        <label>Função de Pedigree de Diabetes:</label>
+        <input type="number" step="any" name="DiabetesPedigreeFunction" value="0.5" required>
+
+        <label>Idade:</label>
+        <input type="number" step="any" name="Age" value="35" required>
+
+        <button type="submit">Analisar Paciente</button>
+    </form>
+
+    <div id="resultDiv" class="result"></div>
+    <div id="errorDiv" class="error"></div>
+</div>
+
+<script>
+    const form = document.getElementById('diagForm');
+    const resultDiv = document.getElementById('resultDiv');
+    const errorDiv = document.getElementById('errorDiv');
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        resultDiv.style.display = 'none';
+        errorDiv.style.display = 'none';
+        resultDiv.innerHTML = '';
+        errorDiv.innerHTML = '';
+
+        const formData = new FormData(form);
+        const data = Object.fromEntries(formData.entries());
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams(data)
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.error || 'Erro na consulta');
+            }
+
+            let shapHtml = '<table class="shap-table"><tr><th>Característica</th><th>Contribuição (SHAP)</th><th>Impacto</th></tr>';
+            for (const [feature, value] of Object.entries(result.shap_values)) {
+                const impactClass = value > 0 ? 'positive' : 'negative';
+                const impactSign = value > 0 ? '▲ positivo (aumenta risco)' : '▼ negativo (diminui risco)';
+                shapHtml += `<tr>
+                                <td>${feature}</td>
+                                <td class="${impactClass}">${value.toFixed(4)}</td>
+                                <td class="${impactClass}">${impactSign}</td>
+                            </tr>`;
+            }
+            shapHtml += '</table>';
+
+            const classificacaoClass = result.classificacao === 'Diabético' ? 'positive' : 'negative';
+            resultDiv.innerHTML = `
+                <h3>Resultado da Análise</h3>
+                <p><strong>Probabilidade de diabetes:</strong> ${(result.probabilidade * 100).toFixed(2)}%</p>
+                <p><strong>Classificação:</strong> <span class="${classificacaoClass}">${result.classificacao}</span></p>
+                <p><strong>Interpretação dos fatores (SHAP):</strong> ${result.interpretacao}</p>
+                ${shapHtml}
+                <hr>
+                <small>Os valores SHAP positivos indicam contribuição para o diagnóstico de diabetes; negativos indicam proteção.</small>
+            `;
+            resultDiv.style.display = 'block';
+        } catch (err) {
+            errorDiv.innerHTML = `Erro: ${err.message}. Verifique se os agentes (portas 5000 e 5001) estão rodando.`;
+            errorDiv.style.display = 'block';
+        }
+    });
+</script>
+</body>
+</html>
